@@ -8,11 +8,11 @@ The analysis covers **4,085 customer records** across four linked source tables.
 
 Product teams often see separate policy systems rather than one customer relationship. A customer can hold motor, health, travel or several products, and a careless inner join can silently remove people who do not own every product. This project creates a dependable customer-level view before any cross-sell or channel recommendation is made.
 
-The analytical value comes from preserving the meaning of absence. A missing health-policy match can be valid non-ownership, while an orphan foreign key is a data-quality problem. The workflow separates those cases and reconciles the row count back to the customer base.
+The analytical value comes from retaining customers who do not own every product. Null policy references represent non-ownership in the demonstration data. A non-null reference with no matching policy would instead be a data-quality problem; the current implementation does not explicitly test for these orphan references.
 
 ## What I built
 
-I profiled the four source tables, checked key relationships, designed the integrated customer grain, created product-ownership and policy-count features, and wrote commercial queries for cross-sell and communication analysis. The workflow also checks uniqueness, referential integrity and row-count reconciliation before producing any customer insight.
+I integrated four tables through MotorID, HealthID and TravelID relationships, preserved the customer-level grain, created product-ownership and policy-count features, and wrote SQL queries for product and communication analysis. The public runner checks primary-key uniqueness and selected control totals; the tests check output grain and ownership reconciliation. Policy-ID relationships are used in LEFT JOINs, but the public DuckDB tables do not declare enforced FOREIGN KEY constraints or implement explicit orphan-reference checks.
 
 ## Decision outcome
 
@@ -22,7 +22,7 @@ The customer 360 supports three commercial questions:
 2. Where are the strongest multi-policy and cross-sell opportunities?
 3. Which contact channels fit different age, location and household segments?
 
-The analysis identified **975 triple-policy customers** and substantial differences in communication preference by age and location. The included demonstration records make the relational logic and output structure reviewable without exposing personal customer information.
+The synthetic output contains **975 triple-policy customers**, a control total set by the data generator, and illustrative communication patterns by age and location. These demonstrate the workflow rather than establish findings about real insurance customers.
 
 ![Synthetic customer 360 overview](figures/customer_360_overview.png)
 
@@ -43,9 +43,9 @@ customers (one row per customer)
 ## Technical controls
 
 - Primary-key uniqueness checks for every table.
-- Foreign-key orphan checks before integration.
+- Policy-ID joins linking customers to product tables; explicit orphan-reference validation is not implemented.
 - One-row-per-customer assertion after joining.
-- Standardised channel, location and gender values.
+- Consistent channel, location and gender categories supplied by the synthetic generator; no separate standardisation step is claimed.
 - Explicit ownership flags and policy-count derivation.
 - Output provenance recorded alongside the analytical tables.
 - SQL logic separated from the R reporting layer.
@@ -58,7 +58,7 @@ customers (one row per customer)
 | Policy-count distribution | Identify single-, dual- and triple-policy cohorts |
 | Channel by age/location | Target contact strategy |
 | Family-household ownership | Bundle and advice-led outreach |
-| Data-quality audit | Fix upstream controls before scaling analytics |
+| Key and reconciliation checks | Check uniqueness and selected output totals; not a comprehensive data-quality audit |
 
 The outputs support campaign design rather than automatic targeting. A single-policy customer may be a cross-sell candidate, but suitability, consent, eligibility and actual response evidence must still be applied before contact. The Customer 360 establishes a trustworthy analytical base for those later decisions.
 
@@ -84,11 +84,11 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python scripts/run_sql.py
-python -m pytest -q
+python -m unittest discover -s tests -v
 Rscript R/customer_insights.R
 ```
 
-The Python workflow uses the synthetic source tables in the repository. The R step reads the validated exported tables.
+The Python workflow uses the synthetic source tables in the repository. The R step reads the exported tables and requires readr, dplyr, tidyr, ggplot2 and scales. Passing the published checks does not establish comprehensive referential integrity.
 
 ## Data note
 
